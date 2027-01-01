@@ -8,12 +8,14 @@ Dark-fantasy Android game prototype built with Kotlin and Android Canvas.
 - Collect shards for score and experience.
 - Shades pursue the hero; elite shades have more health and can drop healing potions.
 - Tap **ИМПУЛЬС** to damage nearby enemies.
-- Level progression increases health and improves weapon/armor milestones.
+- Persistent progression: level, experience, health, weapon, armor, kills, zone and relic count are saved locally.
+- Five-level zone progression changes the arena palette; boss victories award depth relics.
+- Pause overlay with continue and return-to-menu actions.
 - Armor has a chance to block incoming damage.
 - Inventory overlay displays weapon, armor, potion count and records.
 - Use a healing potion from the inventory to restore up to two health points.
 - The simulation pauses while inventory is open.
-- Local SharedPreferences save lifetime shards, best level, best score and potion count.
+- SharedPreferences stores run progression, lifetime shards, best level, best score, potions and relics.
 
 ## Controls
 
@@ -40,4 +42,4 @@ Kotlin, Android SDK, Gradle, GitHub Actions, SharedPreferences.
 
 ## Known scope
 
-This remains an early playable prototype. Full mid-run save/restore, multiple dungeon maps, quest system, dedicated boss encounters, distinct item drops/equipment slots, sound, final artwork and release signing are not yet implemented.
+This remains an early playable prototype. This is still an evolving 2D action-RPG prototype. Distinct dungeon layouts, quest system, full equipment-slot management, dedicated boss attack patterns, sound, final artwork, automated tests and release signing remain future work.
