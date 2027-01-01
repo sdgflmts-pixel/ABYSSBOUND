@@ -14,11 +14,19 @@ import kotlin.math.hypot
 import kotlin.random.Random
 
 class MainActivity : Activity() {
+    private lateinit var gameView: AbyssView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(8, 10, 18)
         window.navigationBarColor = Color.rgb(8, 10, 18)
-        setContentView(AbyssView(this))
+        gameView = AbyssView(this)
+        setContentView(gameView)
+    }
+
+    override fun onPause() {
+        if (::gameView.isInitialized) gameView.persist()
+        super.onPause()
     }
 }
 
@@ -60,6 +68,8 @@ private class AbyssView(context: Context) : View(context) {
     private var attackFlashUntil = 0L
     private var message = "Собирай свет, избегай теней"
     private var messageUntil = 0L
+
+    fun persist() = saveProgress()
 
     private fun saveProgress() {
         prefs.edit().putInt("lifetime_shards", lifetimeShards)
@@ -348,19 +358,27 @@ private class AbyssView(context: Context) : View(context) {
             postInvalidateDelayed(16)
         } else {
             paint.textAlign = Paint.Align.CENTER
-            paint.color = Color.WHITE
-            paint.textSize = 25f
-            canvas.drawText(if (gameOver) "ПУТЬ ЗАВЕРШЁН" else "КОСНИСЬ, ЧТОБЫ НАЧАТЬ",
-                w * .5f, h * .64f, paint)
+            paint.color = Color.rgb(230, 224, 245)
+            paint.textSize = if (inMenu) 27f else 25f
+            canvas.drawText(if (gameOver) "ПУТЬ ЗАВЕРШЁН" else "АБИСС: ОСКОЛКИ БЕЗДНЫ",
+                w * .5f, h * .55f, paint)
             paint.color = Color.rgb(170, 180, 205)
-            paint.textSize = 15f
-            canvas.drawText(if (gameOver) "Осколки: $score   Убийства: $kills   Уровень: $level" else "Собирай осколки и побеждай тени",
-                w * .5f, h * .70f, paint)
+            paint.textSize = 14f
+            val subtitle = when {
+                gameOver -> "Осколки: $score   Убийства: $kills   Уровень: $level"
+                else -> "Тёмное фэнтези • Выживание • Исследование"
+            }
+            canvas.drawText(subtitle, w * .5f, h * .62f, paint)
+            if (inMenu) {
+                paint.color = Color.rgb(205, 180, 235)
+                paint.textSize = 13f
+                canvas.drawText("ЛУЧШИЙ УРОВЕНЬ $bestLevel   •   РЕКОРД $bestScore", w*.5f, h*.68f, paint)
+            }
             paint.color = Color.rgb(105, 190, 205)
-            canvas.drawRoundRect(RectF(w*.28f,h*.75f,w*.72f,h*.82f),18f,18f,paint)
+            canvas.drawRoundRect(RectF(w*.24f,h*.73f,w*.76f,h*.82f),18f,18f,paint)
             paint.color = Color.rgb(8, 15, 25)
             paint.textSize = 16f
-            canvas.drawText("НАЧАТЬ", w*.5f, h*.795f, paint)
+            canvas.drawText(if (gameOver) "НОВАЯ ЭКСПЕДИЦИЯ" else "НАЧАТЬ ЭКСПЕДИЦИЮ", w*.5f, h*.785f, paint)
         }
     }
 
@@ -415,7 +433,7 @@ private class AbyssView(context: Context) : View(context) {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 if (!running) {
-                    reset()
+                    if (event.y > height*.70f) reset()
                 } else if (paused) {
                     if (event.y > height*.46f && event.y < height*.56f) paused = false
                     else if (event.y > height*.56f && event.y < height*.67f) { saveProgress(); inMenu = true; running = false; paused = false }
