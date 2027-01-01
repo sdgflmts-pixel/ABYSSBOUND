@@ -637,7 +637,8 @@ private class AbyssView(context: Context) : View(context) {
 
 
 private class AbyssAudio {
-    private val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 65)
+    private var toneVolume = 65
+    private var tone = ToneGenerator(AudioManager.STREAM_MUSIC, toneVolume)
     private var musicTrack: AudioTrack? = null
     private var musicThread: Thread? = null
     @Volatile private var musicRunning = false
@@ -674,7 +675,15 @@ private class AbyssAudio {
 
     fun effect(kind: String, volume: Float) {
         val v = (volume.coerceIn(0f,1f) * 100).toInt().coerceIn(0,100)
-        tone.setVolume(v)
+        if (v != toneVolume) {
+            synchronized(this) {
+                if (v != toneVolume) {
+                    tone.release()
+                    tone = ToneGenerator(AudioManager.STREAM_MUSIC, v)
+                    toneVolume = v
+                }
+            }
+        }
         when(kind) {
             "hit" -> tone.startTone(ToneGenerator.TONE_PROP_BEEP2,100)
             "damage" -> tone.startTone(ToneGenerator.TONE_PROP_NACK,180)
