@@ -2,6 +2,7 @@ package com.abyssbound.game
 
 import android.app.Activity
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -27,6 +28,12 @@ private data class Shade(var x: Float, var y: Float, val radius: Float, val spee
 private class AbyssView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val random = Random(System.currentTimeMillis())
+    private val prefs: SharedPreferences = context.getSharedPreferences("abyssbound_save", Context.MODE_PRIVATE)
+    private var inventoryOpen = false
+    private var potions = 1
+    private var lifetimeShards = 0
+    private var bestLevel = 1
+    private var bestScore = 0
     private val shards = mutableListOf<Orb>()
     private val shades = mutableListOf<Shade>()
     private var running = false
@@ -49,6 +56,31 @@ private class AbyssView(context: Context) : View(context) {
     private var attackFlashUntil = 0L
     private var message = "Собирай свет, избегай теней"
     private var messageUntil = 0L
+
+    private fun saveProgress() {
+        prefs.edit().putInt("lifetime_shards", lifetimeShards)
+            .putInt("best_level", bestLevel).putInt("best_score", bestScore)
+            .putInt("potions", potions).apply()
+    }
+
+    private fun loadProgress() {
+        lifetimeShards = prefs.getInt("lifetime_shards", 0)
+        bestLevel = prefs.getInt("best_level", 1)
+        bestScore = prefs.getInt("best_score", 0)
+        potions = prefs.getInt("potions", 1)
+    }
+
+    private fun usePotion() {
+        if (potions > 0 && health < maxHealth) {
+            potions--
+            health = (health + 2).coerceAtMost(maxHealth)
+            message = "Зелье восстановило здоровье"
+        } else {
+            message = if (potions == 0) "Зелий нет" else "Здоровье уже полное"
+        }
+        messageUntil = System.currentTimeMillis() + 1500L
+        saveProgress()
+    }
 
     private fun reset() {
         score = 0
@@ -99,7 +131,7 @@ private class AbyssView(context: Context) : View(context) {
             maxHealth++
             health = (health + 1).coerceAtMost(maxHealth)
             if (level % 2 == 0) weaponLevel++
-            if (level % 3 == 0) armorLevel++
+            if (level % 3 == 0) armorLevel++\n            bestLevel = maxOf(bestLevel, level)\n            saveProgress()
             message = "Уровень $level! Сила и экипировка улучшены"
             messageUntil = System.currentTimeMillis() + 2200L
         }
@@ -206,7 +238,7 @@ private class AbyssView(context: Context) : View(context) {
             canvas.drawCircle(playerX, playerY, 17f, paint)
             paint.clearShadowLayer()
 
-            val button = RectF(w*.72f,h*.79f,w*.94f,h*.89f)
+            val bagButton = RectF(w*.06f,h*.79f,w*.29f,h*.89f)\n            paint.color = Color.rgb(45, 65, 88)\n            canvas.drawRoundRect(bagButton, 18f, 18f, paint)\n            paint.color = Color.rgb(220, 235, 245)\n            paint.textAlign = Paint.Align.CENTER\n            paint.textSize = 13f\n            canvas.drawText("ИНВЕНТАРЬ", w*.175f, h*.85f, paint)\n\n            val button = RectF(w*.72f,h*.79f,w*.94f,h*.89f)
             paint.color = Color.rgb(76, 52, 112)
             canvas.drawRoundRect(button,22f,22f,paint)
             paint.color = Color.rgb(230, 220, 255)
@@ -216,7 +248,7 @@ private class AbyssView(context: Context) : View(context) {
             paint.color = Color.rgb(150, 165, 195)
             paint.textSize = 11f
             canvas.drawText("Оружие $weaponLevel  Броня $armorLevel", w*.5f, h*.92f, paint)
-            if (System.currentTimeMillis() < messageUntil) {
+            if (inventoryOpen) {\n                paint.color = Color.argb(235, 15, 20, 34)\n                canvas.drawRoundRect(RectF(w*.09f,h*.32f,w*.91f,h*.73f),22f,22f,paint)\n                paint.color = Color.rgb(225, 220, 245)\n                paint.textAlign = Paint.Align.CENTER\n                paint.textSize = 22f\n                canvas.drawText("ИНВЕНТАРЬ ГЕРОЯ", w*.5f, h*.385f, paint)\n                paint.textSize = 15f\n                paint.color = Color.rgb(135, 215, 225)\n                canvas.drawText("Оружие: уровень $weaponLevel", w*.5f, h*.45f, paint)\n                paint.color = Color.rgb(190, 195, 220)\n                canvas.drawText("Броня: уровень $armorLevel", w*.5f, h*.495f, paint)\n                paint.color = Color.rgb(235, 195, 125)\n                canvas.drawText("Зелья лечения: $potions", w*.5f, h*.54f, paint)\n                paint.color = Color.rgb(155, 175, 205)\n                canvas.drawText("Всего осколков: $lifetimeShards", w*.5f, h*.585f, paint)\n                canvas.drawText("Лучший уровень: $bestLevel   Рекорд: $bestScore", w*.5f, h*.625f, paint)\n                paint.color = Color.rgb(90, 175, 195)\n                canvas.drawRoundRect(RectF(w*.30f,h*.655f,w*.70f,h*.705f),14f,14f,paint)\n                paint.color = Color.rgb(8,15,25)\n                paint.textSize = 14f\n                canvas.drawText("ЗАКРЫТЬ", w*.5f, h*.688f, paint)\n            }\n            if (System.currentTimeMillis() < messageUntil) {
                 paint.color = Color.rgb(245, 215, 160)
                 paint.textSize = 13f
                 canvas.drawText(message, w*.5f, h*.275f, paint)
@@ -297,7 +329,7 @@ private class AbyssView(context: Context) : View(context) {
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (running && !(event.x > width * .68f && event.y > height * .76f)) {
+                if (running && !inventoryOpen && !(event.x > width * .68f && event.y > height * .76f) && !(event.x < width * .34f && event.y > height * .76f)) {
                     playerX = event.x.coerceIn(25f, width - 25f)
                     playerY = event.y.coerceIn(height * .28f, height * .84f)
                     invalidate()
