@@ -231,9 +231,9 @@ private class AbyssView(context: Context) : View(context) {
                     paint.textAlign = Paint.Align.CENTER
                     canvas.drawText("БОСС", enemy.x, enemy.y-enemy.radius-8f, paint)
                     paint.color = Color.rgb(65, 30, 45)
-                    canvas.drawRoundRect(RectF(enemy.x-25f, enemy.y-enemy.radius-5f, enemy.x+25f, enemy.y-enemy.radius, 3f, 3f, paint)
+                    canvas.drawRoundRect(RectF(enemy.x-25f, enemy.y-enemy.radius-5f, enemy.x+25f, enemy.y-enemy.radius), 3f, 3f, paint)
                     paint.color = Color.rgb(235, 90, 115)
-                    canvas.drawRoundRect(RectF(enemy.x-25f, enemy.y-enemy.radius-5f, enemy.x-25f+50f*enemy.hp/(14f+level), enemy.y-enemy.radius, 3f, 3f, paint)
+                    canvas.drawRoundRect(RectF(enemy.x-25f, enemy.y-enemy.radius-5f, enemy.x-25f+50f*enemy.hp/(14f+level), enemy.y-enemy.radius), 3f, 3f, paint)
                 }
                 paint.color = Color.rgb(240, 145, 180)
                 canvas.drawCircle(enemy.x-3f, enemy.y-3f, 3f, paint)
