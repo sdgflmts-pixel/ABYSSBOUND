@@ -1,27 +1,35 @@
 # ABYSSBOUND
 
-A dark-fantasy Android game prototype. The project is being built incrementally with a native Kotlin/Canvas foundation.
+A dark-fantasy Android game prototype built with Kotlin and the Android Canvas API.
 
-## Current prototype
+## Current gameplay
 
-- Portrait Android app (min SDK 23).
-- Touch movement: drag your finger to guide the hero.
-- Collect glowing shards to increase your score.
-- Avoid pursuing shades; collisions reduce your three lives.
-- A new shade appears after every five collected shards.
-- Restart screen after the run ends.
+- Portrait Android app with touch movement.
+- Collect glowing shards to earn score and experience.
+- Survive pursuing shades and elite shades.
+- Use the **ИМПУЛЬС** button to damage nearby enemies.
+- Three starting health points; collisions deal damage.
+- Level up by collecting shards and defeating enemies.
+- Each level increases maximum health; weapon strength and armor improve at milestone levels.
+- Armor has a chance to block incoming damage.
+- Restart after defeat.
 
-## Build
+## Controls
 
-The repository includes a GitHub Actions workflow at `.github/workflows/android.yml`.
+- Touch and drag in the arena to move the hero.
+- Tap **ИМПУЛЬС** in the lower-right corner to attack nearby shades.
+- Collect cyan shards and avoid enemy contact.
+
+## Build APK
+
+GitHub Actions workflow: `.github/workflows/android.yml`.
 
 1. Open the **Actions** tab.
-2. Select **Build Android APK**.
-3. Open the latest successful run.
-4. Download the `ABYSSBOUND-debug-apk` artifact.
-5. Extract it and install `app-debug.apk` on an Android device.
+2. Select **Build Android APK** and open the latest successful run.
+3. Download the `ABYSSBOUND-debug-apk` artifact.
+4. Extract the archive and install `app-debug.apk` on your Android device.
 
-The debug APK is for testing, not Play Store distribution. A signed release build and store assets will be prepared separately.
+The debug APK is intended for testing. A signed release build and store assets are separate tasks.
 
 ## Technology
 
@@ -32,4 +40,4 @@ The debug APK is for testing, not Play Store distribution. A signed release buil
 
 ## Status
 
-Early playable prototype. Art, sound, progression, persistence, levels, and a complete combat system are not implemented yet.
+Playable prototype under active development. Persistent saves, multiple areas, full inventory UI, quests, bosses, audio, and final art are not implemented yet.
