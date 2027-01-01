@@ -30,6 +30,10 @@ private class AbyssView(context: Context) : View(context) {
     private val random = Random(System.currentTimeMillis())
     private val prefs: SharedPreferences = context.getSharedPreferences("abyssbound_save", Context.MODE_PRIVATE)
     private var inventoryOpen = false
+    private var paused = false
+    private var inMenu = true
+    private var artifactLevel = 0
+    private var zone = 1
     private var potions = 1
     private var lifetimeShards = 0
     private var bestLevel = 1
@@ -60,7 +64,12 @@ private class AbyssView(context: Context) : View(context) {
     private fun saveProgress() {
         prefs.edit().putInt("lifetime_shards", lifetimeShards)
             .putInt("best_level", bestLevel).putInt("best_score", bestScore)
-            .putInt("potions", potions).apply()
+            .putInt("potions", potions)
+            .putInt("level", level).putInt("xp", xp).putInt("xp_goal", xpGoal)
+            .putInt("health", health).putInt("max_health", maxHealth)
+            .putInt("weapon", weaponLevel).putInt("armor", armorLevel)
+            .putInt("kills", kills).putInt("artifact", artifactLevel)
+            .putInt("zone", zone).apply()
     }
 
     private fun loadProgress() {
@@ -68,6 +77,16 @@ private class AbyssView(context: Context) : View(context) {
         bestLevel = prefs.getInt("best_level", 1)
         bestScore = prefs.getInt("best_score", 0)
         potions = prefs.getInt("potions", 1)
+        level = prefs.getInt("level", 1)
+        xp = prefs.getInt("xp", 0)
+        xpGoal = prefs.getInt("xp_goal", 5)
+        maxHealth = prefs.getInt("max_health", 3)
+        health = prefs.getInt("health", maxHealth).coerceIn(1, maxHealth)
+        weaponLevel = prefs.getInt("weapon", 1)
+        armorLevel = prefs.getInt("armor", 0)
+        kills = prefs.getInt("kills", 0)
+        artifactLevel = prefs.getInt("artifact", 0)
+        zone = prefs.getInt("zone", 1)
     }
 
     private fun usePotion() {
@@ -85,15 +104,14 @@ private class AbyssView(context: Context) : View(context) {
     private fun reset() {
         score = 0
         inventoryOpen = false
+        paused = false
+        inMenu = false
         loadProgress()
-        health = 3
-        maxHealth = 3
-        level = 1
-        xp = 0
-        xpGoal = 5
-        weaponLevel = 1
-        armorLevel = 0
-        kills = 0
+        if (level == 1 && bestLevel == 1 && bestScore == 0) {
+            health = 3; maxHealth = 3; xp = 0; xpGoal = 5
+            weaponLevel = 1; armorLevel = 0; kills = 0; zone = 1
+        }
+        health = maxHealth
         shards.clear()
         shades.clear()
         playerX = width * .5f
@@ -131,6 +149,7 @@ private class AbyssView(context: Context) : View(context) {
         while (xp >= xpGoal) {
             xp -= xpGoal
             level++
+            zone = ((level - 1) / 5) + 1
             xpGoal += 3
             maxHealth++
             health = (health + 1).coerceAtMost(maxHealth)
@@ -159,6 +178,7 @@ private class AbyssView(context: Context) : View(context) {
                     iterator.remove()
                     kills++
                     if (enemy.elite && random.nextFloat() < .5f) { potions++; message = "Найдено зелье лечения"; messageUntil = System.currentTimeMillis() + 1600L; saveProgress() }
+                    if (enemy.boss) { artifactLevel++; potions++; message = "Реликвия глубины получена"; messageUntil = System.currentTimeMillis() + 2200L; saveProgress() }
                     gainXp(if (enemy.boss) 10 else if (enemy.elite) 3 else 2)
                 }
             }
@@ -178,7 +198,8 @@ private class AbyssView(context: Context) : View(context) {
         val h = height.toFloat()
         canvas.drawColor(Color.rgb(8, 10, 18))
         paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(17, 22, 38)
+        val zoneColors = arrayOf(Color.rgb(17,22,38), Color.rgb(25,18,38), Color.rgb(17,31,38), Color.rgb(38,22,30))
+        paint.color = zoneColors[(zone - 1).coerceIn(0, zoneColors.lastIndex)]
         canvas.drawCircle(w * .5f, h * .49f, w * .46f, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
@@ -192,7 +213,7 @@ private class AbyssView(context: Context) : View(context) {
         canvas.drawText("ABYSSBOUND", w * .5f, h * .095f, paint)
         paint.color = Color.rgb(142, 151, 185)
         paint.textSize = 13f
-        canvas.drawText("THE SHATTERED DEPTHS", w * .5f, h * .135f, paint)
+        canvas.drawText("THE SHATTERED DEPTHS  •  ЗОНА $zone", w * .5f, h * .135f, paint)
 
         if (!initialized) {
             initialized = true
@@ -273,7 +294,25 @@ private class AbyssView(context: Context) : View(context) {
             canvas.drawText("ИМПУЛЬС", w*.83f, h*.85f, paint)
             paint.color = Color.rgb(150, 165, 195)
             paint.textSize = 11f
-            canvas.drawText("Оружие $weaponLevel  Броня $armorLevel", w*.5f, h*.92f, paint)
+            canvas.drawText("Оружие $weaponLevel  •  Броня $armorLevel  •  Реликвии $artifactLevel", w*.5f, h*.92f, paint)
+            paint.color = Color.rgb(90, 105, 135)
+            paint.textAlign = Paint.Align.RIGHT
+            canvas.drawText("Ⅱ", w*.94f, h*.065f, paint)
+            if (paused) {
+                paint.color = Color.argb(225, 7, 10, 18)
+                canvas.drawRoundRect(RectF(w*.10f,h*.30f,w*.90f,h*.68f),24f,24f,paint)
+                paint.textAlign = Paint.Align.CENTER
+                paint.color = Color.WHITE; paint.textSize = 25f
+                canvas.drawText("ПАУЗА",w*.5f,h*.40f,paint)
+                paint.color = Color.rgb(90,175,195)
+                canvas.drawRoundRect(RectF(w*.25f,h*.47f,w*.75f,h*.54f),14f,14f,paint)
+                paint.color = Color.rgb(8,15,25); paint.textSize = 15f
+                canvas.drawText("ПРОДОЛЖИТЬ",w*.5f,h*.515f,paint)
+                paint.color = Color.rgb(180,150,205)
+                canvas.drawRoundRect(RectF(w*.25f,h*.57f,w*.75f,h*.64f),14f,14f,paint)
+                paint.color = Color.WHITE
+                canvas.drawText("В МЕНЮ",w*.5f,h*.615f,paint)
+            }
             if (inventoryOpen) {
                 paint.color = Color.argb(235, 15, 20, 34)
                 canvas.drawRoundRect(RectF(w*.09f,h*.32f,w*.91f,h*.73f),22f,22f,paint)
@@ -290,7 +329,10 @@ private class AbyssView(context: Context) : View(context) {
                 canvas.drawText("Зелья лечения: $potions", w*.5f, h*.54f, paint)
                 paint.color = Color.rgb(155, 175, 205)
                 canvas.drawText("Всего осколков: $lifetimeShards", w*.5f, h*.585f, paint)
-                canvas.drawText("Лучший уровень: $bestLevel   Рекорд: $bestScore", w*.5f, h*.625f, paint)
+                paint.color = Color.rgb(205,165,235)
+                canvas.drawText("Реликвии: $artifactLevel  •  Зона: $zone", w*.5f, h*.61f, paint)
+                paint.color = Color.rgb(155,175,205)
+                canvas.drawText("Лучший уровень: $bestLevel   Рекорд: $bestScore", w*.5f, h*.635f, paint)
                 paint.color = Color.rgb(90, 175, 195)
                 canvas.drawRoundRect(RectF(w*.30f,h*.655f,w*.70f,h*.705f),14f,14f,paint)
                 paint.color = Color.rgb(8,15,25)
@@ -302,7 +344,7 @@ private class AbyssView(context: Context) : View(context) {
                 paint.textSize = 13f
                 canvas.drawText(message, w*.5f, h*.275f, paint)
             }
-            if (!inventoryOpen) updateWorld()
+            if (!inventoryOpen && !paused) updateWorld()
             postInvalidateDelayed(16)
         } else {
             paint.textAlign = Paint.Align.CENTER
@@ -374,9 +416,15 @@ private class AbyssView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 if (!running) {
                     reset()
+                } else if (paused) {
+                    if (event.y > height*.46f && event.y < height*.56f) paused = false
+                    else if (event.y > height*.56f && event.y < height*.67f) { saveProgress(); inMenu = true; running = false; paused = false }
                 } else if (inventoryOpen) {
                     if (event.y > height * .64f) inventoryOpen = false
                     else if (event.y > height * .50f && event.y < height * .58f) usePotion()
+                } else if (event.x > width*.86f && event.y < height*.12f) {
+                    paused = true
+                    saveProgress()
                 } else if (event.x < width * .34f && event.y > height * .76f) {
                     inventoryOpen = true
                 } else if (event.x > width * .68f && event.y > height * .76f) {
