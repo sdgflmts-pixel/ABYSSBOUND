@@ -7,6 +7,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.media.AudioTrack
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.ToneGenerator
+import kotlin.math.PI
+import kotlin.math.sin
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
@@ -38,6 +44,13 @@ private class AbyssView(context: Context) : View(context) {
     private val random = Random(System.currentTimeMillis())
     private val prefs: SharedPreferences = context.getSharedPreferences("abyssbound_save", Context.MODE_PRIVATE)
     private var inventoryOpen = false
+    private var settingsOpen = false
+    private var musicEnabled = true
+    private var effectsEnabled = true
+    private var musicVolume = 45
+    private var effectsVolume = 75
+    private var soundEngine: AbyssAudio? = null
+    private var selectedEquipment = 0
     private var paused = false
     private var inMenu = true
     private var artifactLevel = 0
@@ -68,6 +81,32 @@ private class AbyssView(context: Context) : View(context) {
     private var attackFlashUntil = 0L
     private var message = "Собирай свет, избегай теней"
     private var messageUntil = 0L
+
+    init {
+        musicEnabled = prefs.getBoolean("music_enabled", true)
+        effectsEnabled = prefs.getBoolean("effects_enabled", true)
+        musicVolume = prefs.getInt("music_volume", 45).coerceIn(0, 100)
+        effectsVolume = prefs.getInt("effects_volume", 75).coerceIn(0, 100)
+        soundEngine = AbyssAudio()
+        loadProgress()
+    }
+
+    private fun playSound(kind: String) {
+        if (effectsEnabled) soundEngine?.effect(kind, effectsVolume / 100f)
+    }
+
+    private fun toggleMusic() {
+        musicEnabled = !musicEnabled
+        prefs.edit().putBoolean("music_enabled", musicEnabled).apply()
+        if (musicEnabled) soundEngine?.startMusic(musicVolume / 100f) else soundEngine?.stopMusic()
+    }
+
+    private fun saveAudioSettings() {
+        prefs.edit().putBoolean("music_enabled", musicEnabled)
+            .putBoolean("effects_enabled", effectsEnabled)
+            .putInt("music_volume", musicVolume).putInt("effects_volume", effectsVolume).apply()
+        if (musicEnabled) soundEngine?.startMusic(musicVolume / 100f) else soundEngine?.stopMusic()
+    }
 
     fun persist() = saveProgress()
 
@@ -112,6 +151,7 @@ private class AbyssView(context: Context) : View(context) {
     }
 
     private fun reset() {
+        settingsOpen = false
         score = 0
         inventoryOpen = false
         paused = false
@@ -130,6 +170,7 @@ private class AbyssView(context: Context) : View(context) {
         repeat(2) { spawnShade(false) }
         running = true
         gameOver = false
+        playSound("level")
         lastHit = 0L
         lastAttack = 0L
         lastSpawn = System.currentTimeMillis()
@@ -168,6 +209,7 @@ private class AbyssView(context: Context) : View(context) {
             if (level % 5 == 0) spawnShade(true, true)
             bestLevel = maxOf(bestLevel, level)
             saveProgress()
+            playSound("level")
             message = "Уровень $level! Сила и экипировка улучшены"
             messageUntil = System.currentTimeMillis() + 2200L
         }
@@ -176,6 +218,7 @@ private class AbyssView(context: Context) : View(context) {
     private fun attack(now: Long) {
         if (now - lastAttack < 650L) return
         lastAttack = now
+        playSound("hit")
         attackFlashUntil = now + 180L
         var hitCount = 0
         val iterator = shades.iterator()
@@ -211,6 +254,7 @@ private class AbyssView(context: Context) : View(context) {
         val zoneColors = arrayOf(Color.rgb(17,22,38), Color.rgb(25,18,38), Color.rgb(17,31,38), Color.rgb(38,22,30))
         paint.color = zoneColors[(zone - 1).coerceIn(0, zoneColors.lastIndex)]
         canvas.drawCircle(w * .5f, h * .49f, w * .46f, paint)
+        drawDungeon(canvas, w, h)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
         paint.color = Color.rgb(55, 66, 94)
@@ -225,10 +269,7 @@ private class AbyssView(context: Context) : View(context) {
         paint.textSize = 13f
         canvas.drawText("THE SHATTERED DEPTHS  •  ЗОНА $zone", w * .5f, h * .135f, paint)
 
-        if (!initialized) {
-            initialized = true
-            reset()
-        }
+        if (!initialized) { initialized = true; loadProgress() }
 
         paint.textAlign = Paint.Align.LEFT
         paint.textSize = 15f
@@ -245,6 +286,11 @@ private class AbyssView(context: Context) : View(context) {
         canvas.drawRoundRect(RectF(w*.15f,h*.235f,w*.85f,h*.245f),6f,6f,paint)
         paint.color = Color.rgb(75, 190, 210)
         canvas.drawRoundRect(RectF(w*.15f,h*.235f,w*(.15f+.70f*xp/xpGoal),h*.245f),6f,6f,paint)
+
+        if (settingsOpen) {
+            drawSettings(canvas, w, h)
+            return
+        }
 
         if (running) {
             paint.color = Color.rgb(85, 220, 220)
@@ -322,6 +368,10 @@ private class AbyssView(context: Context) : View(context) {
                 canvas.drawRoundRect(RectF(w*.25f,h*.57f,w*.75f,h*.64f),14f,14f,paint)
                 paint.color = Color.WHITE
                 canvas.drawText("В МЕНЮ",w*.5f,h*.615f,paint)
+                paint.color = Color.rgb(70, 90, 120)
+                canvas.drawRoundRect(RectF(w*.25f,h*.68f,w*.75f,h*.75f),14f,14f,paint)
+                paint.color = Color.WHITE
+                canvas.drawText("НАСТРОЙКИ",w*.5f,h*.725f,paint)
             }
             if (inventoryOpen) {
                 paint.color = Color.argb(235, 15, 20, 34)
@@ -332,15 +382,15 @@ private class AbyssView(context: Context) : View(context) {
                 canvas.drawText("ИНВЕНТАРЬ ГЕРОЯ", w*.5f, h*.385f, paint)
                 paint.textSize = 15f
                 paint.color = Color.rgb(135, 215, 225)
-                canvas.drawText("Оружие: уровень $weaponLevel", w*.5f, h*.45f, paint)
+                canvas.drawText("СЛОТ ОРУЖИЯ  •  Уровень $weaponLevel", w*.5f, h*.45f, paint)
                 paint.color = Color.rgb(190, 195, 220)
-                canvas.drawText("Броня: уровень $armorLevel", w*.5f, h*.495f, paint)
+                canvas.drawText("СЛОТ БРОНИ  •  Уровень $armorLevel", w*.5f, h*.495f, paint)
                 paint.color = Color.rgb(235, 195, 125)
-                canvas.drawText("Зелья лечения: $potions", w*.5f, h*.54f, paint)
+                canvas.drawText("ПОЯС ЗЕЛИЙ  •  $potions", w*.5f, h*.54f, paint)
                 paint.color = Color.rgb(155, 175, 205)
                 canvas.drawText("Всего осколков: $lifetimeShards", w*.5f, h*.585f, paint)
                 paint.color = Color.rgb(205,165,235)
-                canvas.drawText("Реликвии: $artifactLevel  •  Зона: $zone", w*.5f, h*.61f, paint)
+                canvas.drawText("РЕЛИКВИИ: $artifactLevel  •  ЗОНА: $zone", w*.5f, h*.61f, paint)
                 paint.color = Color.rgb(155,175,205)
                 canvas.drawText("Лучший уровень: $bestLevel   Рекорд: $bestScore", w*.5f, h*.635f, paint)
                 paint.color = Color.rgb(90, 175, 195)
@@ -379,7 +429,74 @@ private class AbyssView(context: Context) : View(context) {
             paint.color = Color.rgb(8, 15, 25)
             paint.textSize = 16f
             canvas.drawText(if (gameOver) "НОВАЯ ЭКСПЕДИЦИЯ" else "НАЧАТЬ ЭКСПЕДИЦИЮ", w*.5f, h*.785f, paint)
+            paint.color = Color.rgb(80, 95, 125)
+            canvas.drawRoundRect(RectF(w*.24f,h*.85f,w*.76f,h*.92f),14f,14f,paint)
+            paint.color = Color.rgb(225,220,245)
+            paint.textSize = 14f
+            canvas.drawText("НАСТРОЙКИ  •  ЗВУК  •  ГРАФИКА", w*.5f, h*.895f, paint)
         }
+    }
+
+    private fun drawDungeon(canvas: Canvas, w: Float, h: Float) {
+        paint.style = Paint.Style.FILL
+        val floor = Color.argb(55, 120, 130, 165)
+        paint.color = floor
+        for (i in 0..5) {
+            val yy = h * (.31f + i * .085f)
+            canvas.drawLine(w*.12f, yy, w*.88f, yy, paint)
+        }
+        for (i in 0..4) {
+            val xx = w * (.16f + i * .17f)
+            paint.color = Color.argb(75, 4, 6, 14)
+            canvas.drawRoundRect(RectF(xx-10f,h*.30f,xx+10f,h*.66f),8f,8f,paint)
+            paint.color = Color.argb(90, 105, 120, 155)
+            canvas.drawRect(xx-7f,h*.30f,xx-3f,h*.66f,paint)
+        }
+        paint.color = Color.argb(90, 110, 75, 145)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2f
+        canvas.drawCircle(w*.5f,h*.49f,w*.22f,paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    private fun drawSettings(canvas: Canvas, w: Float, h: Float) {
+        paint.color = Color.argb(245, 10, 13, 24)
+        canvas.drawRect(0f,0f,w,h,paint)
+        paint.textAlign = Paint.Align.CENTER
+        paint.color = Color.rgb(225,220,245)
+        paint.textSize = 26f
+        canvas.drawText("НАСТРОЙКИ",w*.5f,h*.20f,paint)
+        paint.textSize = 15f
+        paint.color = Color.rgb(155,185,215)
+        canvas.drawText("ЗВУК И МУЗЫКА",w*.5f,h*.28f,paint)
+        paint.color = if (musicEnabled) Color.rgb(80,175,145) else Color.rgb(100,75,85)
+        canvas.drawRoundRect(RectF(w*.12f,h*.34f,w*.88f,h*.42f),14f,14f,paint)
+        paint.color = Color.WHITE
+        canvas.drawText("МУЗЫКА: ${if (musicEnabled) "ВКЛ" else "ВЫКЛ"}",w*.5f,h*.39f,paint)
+        paint.color = if (effectsEnabled) Color.rgb(80,145,175) else Color.rgb(100,75,85)
+        canvas.drawRoundRect(RectF(w*.12f,h*.45f,w*.88f,h*.53f),14f,14f,paint)
+        paint.color = Color.WHITE
+        canvas.drawText("ЗВУКИ ЭФФЕКТОВ: ${if (effectsEnabled) "ВКЛ" else "ВЫКЛ"}",w*.5f,h*.50f,paint)
+        drawVolume(canvas,w,h,.59f,"ГРОМКОСТЬ МУЗЫКИ",musicVolume)
+        drawVolume(canvas,w,h,.70f,"ГРОМКОСТЬ ЭФФЕКТОВ",effectsVolume)
+        paint.color = Color.rgb(85,125,155)
+        canvas.drawRoundRect(RectF(w*.25f,h*.82f,w*.75f,h*.90f),14f,14f,paint)
+        paint.color = Color.WHITE
+        canvas.drawText("НАЗАД",w*.5f,h*.87f,paint)
+        paint.textSize = 11f
+        paint.color = Color.rgb(115,130,155)
+        canvas.drawText("Удар • Получение урона • Блок • Осколки • Уровень",w*.5f,h*.95f,paint)
+    }
+
+    private fun drawVolume(canvas: Canvas,w:Float,h:Float,top:Float,label:String,value:Int) {
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 12f
+        paint.color = Color.rgb(195,200,220)
+        canvas.drawText("$label: $value%",w*.5f,h*(top-.025f),paint)
+        paint.color = Color.rgb(55,65,90)
+        canvas.drawRoundRect(RectF(w*.15f,h*top,w*.85f,h*(top+.025f)),8f,8f,paint)
+        paint.color = Color.rgb(105,190,205)
+        canvas.drawRoundRect(RectF(w*.15f,h*top,w*(.15f+.70f*value/100f),h*(top+.025f)),8f,8f,paint)
     }
 
     private fun updateWorld() {
@@ -393,6 +510,7 @@ private class AbyssView(context: Context) : View(context) {
             if (distance < enemy.radius + 17f && now - lastHit > 1100L) {
                 val damage = if (armorLevel > 0 && random.nextFloat() < .35f) 0 else 1
                 health -= damage
+                playSound(if (damage == 0) "block" else "damage")
                 lastHit = now
                 message = if (damage == 0) "Броня отразила удар" else "Тень нанесла урон"
                 messageUntil = now + 1000L
@@ -415,6 +533,7 @@ private class AbyssView(context: Context) : View(context) {
             if (hypot(playerX - orb.x, playerY - orb.y) < 27f) {
                 iterator.remove()
                 score++
+                playSound("pickup")
                 lifetimeShards++
                 bestScore = maxOf(bestScore, score)
                 saveProgress()
@@ -433,10 +552,21 @@ private class AbyssView(context: Context) : View(context) {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 if (!running) {
-                    if (event.y > height*.70f) reset()
+                    if (event.y > height*.83f && event.y < height*.95f) { settingsOpen = true; invalidate() }
+                    else if (event.y > height*.70f) reset()
+                } else if (settingsOpen) {
+                    val y = event.y / height
+                    when {
+                        y in .34f.. .43f -> { musicEnabled = !musicEnabled; saveAudioSettings() }
+                        y in .44f.. .53f -> { effectsEnabled = !effectsEnabled; saveAudioSettings(); playSound("hit") }
+                        y in .54f.. .64f -> { musicVolume = ((event.x / width) * 100).toInt().coerceIn(0,100); saveAudioSettings() }
+                        y in .65f.. .75f -> { effectsVolume = ((event.x / width) * 100).toInt().coerceIn(0,100); saveAudioSettings() }
+                        y > .78f -> settingsOpen = false
+                    }
                 } else if (paused) {
                     if (event.y > height*.46f && event.y < height*.56f) paused = false
                     else if (event.y > height*.56f && event.y < height*.67f) { saveProgress(); inMenu = true; running = false; paused = false }
+                    else if (event.y > height*.68f && event.y < height*.78f) { settingsOpen = true; paused = false }
                 } else if (inventoryOpen) {
                     if (event.y > height * .64f) inventoryOpen = false
                     else if (event.y > height * .50f && event.y < height * .58f) usePotion()
@@ -464,5 +594,59 @@ private class AbyssView(context: Context) : View(context) {
             }
         }
         return true
+    }
+}
+
+
+private class AbyssAudio {
+    private val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 65)
+    private var musicTrack: AudioTrack? = null
+    private var musicThread: Thread? = null
+    @Volatile private var musicRunning = false
+
+    @Synchronized fun startMusic(volume: Float) {
+        stopMusic()
+        val sampleRate = 22050
+        val samples = sampleRate * 6
+        val data = ShortArray(samples)
+        for (i in 0 until samples) {
+            val t = i.toDouble() / sampleRate
+            val beat = (sin(2.0 * PI * 55.0 * t) * 0.18 +
+                sin(2.0 * PI * 82.4 * t) * 0.10 +
+                sin(2.0 * PI * 110.0 * t) * 0.06)
+            val swell = 0.55 + 0.45 * sin(2.0 * PI * t / 6.0)
+            data[i] = (beat * swell * volume.coerceIn(0f,1f) * Short.MAX_VALUE).toInt().toShort()
+        }
+        try {
+            val track = AudioTrack(AudioManager.STREAM_MUSIC, sampleRate,
+                AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                data.size * 2, AudioTrack.MODE_STATIC)
+            track.write(data,0,data.size)
+            track.setLoopPoints(0,data.size,-1)
+            track.setVolume(volume.coerceIn(0f,1f))
+            musicTrack = track
+            track.play()
+        } catch (_: Exception) { musicTrack = null }
+    }
+
+    @Synchronized fun stopMusic() {
+        try { musicTrack?.stop(); musicTrack?.release() } catch (_: Exception) {}
+        musicTrack = null
+    }
+
+    fun effect(kind: String, volume: Float) {
+        val v = (volume.coerceIn(0f,1f) * 100).toInt().coerceIn(0,100)
+        when(kind) {
+            "hit" -> tone.startTone(ToneGenerator.TONE_PROP_BEEP2,100)
+            "damage" -> tone.startTone(ToneGenerator.TONE_PROP_NACK,180)
+            "block" -> tone.startTone(ToneGenerator.TONE_PROP_ACK,100)
+            "pickup" -> tone.startTone(ToneGenerator.TONE_PROP_BEEP,70)
+            "level" -> tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD,260)
+        }
+    }
+
+    fun release() {
+        stopMusic()
+        tone.release()
     }
 }
