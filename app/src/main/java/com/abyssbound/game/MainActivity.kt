@@ -31,8 +31,13 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        if (::gameView.isInitialized) gameView.persist()
+        if (::gameView.isInitialized) { gameView.persist(); gameView.pauseAudio() }
         super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::gameView.isInitialized) gameView.resumeAudio()
     }
 }
 
@@ -109,6 +114,8 @@ private class AbyssView(context: Context) : View(context) {
     }
 
     fun persist() = saveProgress()
+    fun pauseAudio() { soundEngine?.stopMusic() }
+    fun resumeAudio() { if (musicEnabled) soundEngine?.startMusic(musicVolume / 100f) }
 
     private fun saveProgress() {
         prefs.edit().putInt("lifetime_shards", lifetimeShards)
@@ -382,9 +389,11 @@ private class AbyssView(context: Context) : View(context) {
                 canvas.drawText("ИНВЕНТАРЬ ГЕРОЯ", w*.5f, h*.385f, paint)
                 paint.textSize = 15f
                 paint.color = Color.rgb(135, 215, 225)
-                canvas.drawText("СЛОТ ОРУЖИЯ  •  Уровень $weaponLevel", w*.5f, h*.45f, paint)
+                val weaponName = when ((weaponLevel - 1) % 4) { 0 -> "Клинок странника"; 1 -> "Сабля пепла"; 2 -> "Меч сумрака"; else -> "Реликтовый клинок" }
+                canvas.drawText("ОРУЖИЕ • $weaponName • ур. $weaponLevel", w*.5f, h*.45f, paint)
                 paint.color = Color.rgb(190, 195, 220)
-                canvas.drawText("СЛОТ БРОНИ  •  Уровень $armorLevel", w*.5f, h*.495f, paint)
+                val armorName = when (armorLevel % 4) { 0 -> "Поношенный доспех"; 1 -> "Кольчуга дозорного"; 2 -> "Латы бездны"; else -> "Панцирь хранителя" }
+                canvas.drawText("БРОНЯ • $armorName • ур. $armorLevel", w*.5f, h*.495f, paint)
                 paint.color = Color.rgb(235, 195, 125)
                 canvas.drawText("ПОЯС ЗЕЛИЙ  •  $potions", w*.5f, h*.54f, paint)
                 paint.color = Color.rgb(155, 175, 205)
@@ -441,16 +450,22 @@ private class AbyssView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
         val floor = Color.argb(55, 120, 130, 165)
         paint.color = floor
-        for (i in 0..5) {
-            val yy = h * (.31f + i * .085f)
+        val lineCount = if (zone % 4 == 1) 6 else if (zone % 4 == 2) 4 else if (zone % 4 == 3) 8 else 5
+        for (i in 0 until lineCount) {
+            val yy = h * (.31f + i * (.34f / lineCount))
             canvas.drawLine(w*.12f, yy, w*.88f, yy, paint)
         }
-        for (i in 0..4) {
-            val xx = w * (.16f + i * .17f)
+        val pillars = when (zone % 4) { 1 -> 5; 2 -> 3; 3 -> 7; else -> 4 }
+        for (i in 0 until pillars) {
+            val xx = w * (.12f + i * (.76f / pillars.coerceAtLeast(1)))
             paint.color = Color.argb(75, 4, 6, 14)
             canvas.drawRoundRect(RectF(xx-10f,h*.30f,xx+10f,h*.66f),8f,8f,paint)
             paint.color = Color.argb(90, 105, 120, 155)
             canvas.drawRect(xx-7f,h*.30f,xx-3f,h*.66f,paint)
+            if (zone % 4 == 2) {
+                paint.color = Color.argb(65, 80, 145, 180)
+                canvas.drawCircle(xx, h*.49f, 19f, paint)
+            }
         }
         paint.color = Color.argb(90, 110, 75, 145)
         paint.style = Paint.Style.STROKE
@@ -636,6 +651,7 @@ private class AbyssAudio {
 
     fun effect(kind: String, volume: Float) {
         val v = (volume.coerceIn(0f,1f) * 100).toInt().coerceIn(0,100)
+        tone.setVolume(v)
         when(kind) {
             "hit" -> tone.startTone(ToneGenerator.TONE_PROP_BEEP2,100)
             "damage" -> tone.startTone(ToneGenerator.TONE_PROP_NACK,180)
