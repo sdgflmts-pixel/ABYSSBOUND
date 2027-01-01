@@ -23,7 +23,7 @@ class MainActivity : Activity() {
 }
 
 private data class Orb(val x: Float, val y: Float, val radius: Float)
-private data class Shade(var x: Float, var y: Float, val radius: Float, val speed: Float, var hp: Int, val elite: Boolean)
+private data class Shade(var x: Float, var y: Float, val radius: Float, val speed: Float, var hp: Int, val elite: Boolean, val boss: Boolean = false)
 
 private class AbyssView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -116,12 +116,14 @@ private class AbyssView(context: Context) : View(context) {
             height * (.28f + random.nextFloat() * .43f), 9f))
     }
 
-    private fun spawnShade(elite: Boolean) {
+    private fun spawnShade(elite: Boolean, boss: Boolean = false) {
         if (width <= 0 || height <= 0) return
-        val speed = (if (elite) 1.65f else 1.0f) + random.nextFloat() * .65f + level * .08f
+        val speed = (if (boss) .82f else if (elite) 1.65f else 1.0f) + random.nextFloat() * (if (boss) .18f else .65f) + level * .05f
         shades.add(Shade(width * (.12f + random.nextFloat() * .76f),
             height * (.30f + random.nextFloat() * .32f),
-            if (elite) 18f else 13f, speed, if (elite) 2 else 1, elite))
+            if (boss) 27f else if (elite) 18f else 13f,
+            speed, if (boss) 14 + level else if (elite) 2 else 1, elite, boss))
+        if (boss) { message = "БОСС ГЛУБИНЫ ПРОБУДИЛСЯ"; messageUntil = System.currentTimeMillis() + 2600L }
     }
 
     private fun gainXp(amount: Int) {
@@ -134,6 +136,7 @@ private class AbyssView(context: Context) : View(context) {
             health = (health + 1).coerceAtMost(maxHealth)
             if (level % 2 == 0) weaponLevel++
             if (level % 3 == 0) armorLevel++
+            if (level % 5 == 0) spawnShade(true, true)
             bestLevel = maxOf(bestLevel, level)
             saveProgress()
             message = "Уровень $level! Сила и экипировка улучшены"
@@ -156,7 +159,7 @@ private class AbyssView(context: Context) : View(context) {
                     iterator.remove()
                     kills++
                     if (enemy.elite && random.nextFloat() < .5f) { potions++; message = "Найдено зелье лечения"; messageUntil = System.currentTimeMillis() + 1600L; saveProgress() }
-                    gainXp(if (enemy.elite) 3 else 2)
+                    gainXp(if (enemy.boss) 10 else if (enemy.elite) 3 else 2)
                 }
             }
         }
@@ -220,8 +223,18 @@ private class AbyssView(context: Context) : View(context) {
                 paint.clearShadowLayer()
             }
             for (enemy in shades) {
-                paint.color = if (enemy.elite) Color.rgb(185, 75, 145) else Color.rgb(135, 60, 100)
+                paint.color = if (enemy.boss) Color.rgb(210, 75, 105) else if (enemy.elite) Color.rgb(185, 75, 145) else Color.rgb(135, 60, 100)
                 canvas.drawCircle(enemy.x, enemy.y, enemy.radius, paint)
+                if (enemy.boss) {
+                    paint.color = Color.rgb(245, 190, 125)
+                    paint.textSize = 11f
+                    paint.textAlign = Paint.Align.CENTER
+                    canvas.drawText("БОСС", enemy.x, enemy.y-enemy.radius-8f, paint)
+                    paint.color = Color.rgb(65, 30, 45)
+                    canvas.drawRoundRect(RectF(enemy.x-25f, enemy.y-enemy.radius-5f, enemy.x+25f, enemy.y-enemy.radius, 3f, 3f, paint)
+                    paint.color = Color.rgb(235, 90, 115)
+                    canvas.drawRoundRect(RectF(enemy.x-25f, enemy.y-enemy.radius-5f, enemy.x-25f+50f*enemy.hp/(14f+level), enemy.y-enemy.radius, 3f, 3f, paint)
+                }
                 paint.color = Color.rgb(240, 145, 180)
                 canvas.drawCircle(enemy.x-3f, enemy.y-3f, 3f, paint)
                 if (enemy.elite) {
