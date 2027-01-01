@@ -52,6 +52,7 @@ private class AbyssView(context: Context) : View(context) {
     private var settingsOpen = false
     private var musicEnabled = true
     private var effectsEnabled = true
+    private var highGraphics = true
     private var musicVolume = 45
     private var effectsVolume = 75
     private var soundEngine: AbyssAudio? = null
@@ -90,6 +91,7 @@ private class AbyssView(context: Context) : View(context) {
     init {
         musicEnabled = prefs.getBoolean("music_enabled", true)
         effectsEnabled = prefs.getBoolean("effects_enabled", true)
+        highGraphics = prefs.getBoolean("high_graphics", true)
         musicVolume = prefs.getInt("music_volume", 45).coerceIn(0, 100)
         effectsVolume = prefs.getInt("effects_volume", 75).coerceIn(0, 100)
         soundEngine = AbyssAudio()
@@ -109,7 +111,8 @@ private class AbyssView(context: Context) : View(context) {
     private fun saveAudioSettings() {
         prefs.edit().putBoolean("music_enabled", musicEnabled)
             .putBoolean("effects_enabled", effectsEnabled)
-            .putInt("music_volume", musicVolume).putInt("effects_volume", effectsVolume).apply()
+            .putInt("music_volume", musicVolume).putInt("effects_volume", effectsVolume)
+            .putBoolean("high_graphics", highGraphics).apply()
         if (musicEnabled) soundEngine?.startMusic(musicVolume / 100f) else soundEngine?.stopMusic()
     }
 
@@ -471,6 +474,20 @@ private class AbyssView(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
         canvas.drawCircle(w*.5f,h*.49f,w*.22f,paint)
+        if (highGraphics) {
+            paint.color = Color.argb(55, 115, 175, 205)
+            canvas.drawCircle(w*.5f,h*.49f,w*.27f,paint)
+            canvas.drawCircle(w*.5f,h*.49f,w*.18f,paint)
+            for (i in 0..11) {
+                val angle = i * (PI.toFloat() / 6f)
+                val px = w*.5f + kotlin.math.cos(angle)*w*.22f
+                val py = h*.49f + kotlin.math.sin(angle)*w*.22f
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb(130, 120, 185, 210)
+                canvas.drawCircle(px,py,2.5f,paint)
+                paint.style = Paint.Style.STROKE
+            }
+        }
         paint.style = Paint.Style.FILL
     }
 
@@ -494,10 +511,15 @@ private class AbyssView(context: Context) : View(context) {
         canvas.drawText("ЗВУКИ ЭФФЕКТОВ: ${if (effectsEnabled) "ВКЛ" else "ВЫКЛ"}",w*.5f,h*.50f,paint)
         drawVolume(canvas,w,h,.59f,"ГРОМКОСТЬ МУЗЫКИ",musicVolume)
         drawVolume(canvas,w,h,.70f,"ГРОМКОСТЬ ЭФФЕКТОВ",effectsVolume)
-        paint.color = Color.rgb(85,125,155)
-        canvas.drawRoundRect(RectF(w*.25f,h*.82f,w*.75f,h*.90f),14f,14f,paint)
+        paint.color = Color.rgb(65,85,115)
+        canvas.drawRoundRect(RectF(w*.12f,h*.77f,w*.88f,h*.82f),12f,12f,paint)
         paint.color = Color.WHITE
-        canvas.drawText("НАЗАД",w*.5f,h*.87f,paint)
+        paint.textSize = 13f
+        canvas.drawText("ГРАФИКА: ${if (highGraphics) "УЛУЧШЕННАЯ" else "ЭКОНОМНАЯ"}",w*.5f,h*.805f,paint)
+        paint.color = Color.rgb(85,125,155)
+        canvas.drawRoundRect(RectF(w*.25f,h*.84f,w*.75f,h*.91f),14f,14f,paint)
+        paint.color = Color.WHITE
+        canvas.drawText("НАЗАД",w*.5f,h*.885f,paint)
         paint.textSize = 11f
         paint.color = Color.rgb(115,130,155)
         canvas.drawText("Удар • Получение урона • Блок • Осколки • Уровень",w*.5f,h*.95f,paint)
@@ -576,7 +598,8 @@ private class AbyssView(context: Context) : View(context) {
                         y in .44f.. .53f -> { effectsEnabled = !effectsEnabled; saveAudioSettings(); playSound("hit") }
                         y in .54f.. .64f -> { musicVolume = ((event.x / width) * 100).toInt().coerceIn(0,100); saveAudioSettings() }
                         y in .65f.. .75f -> { effectsVolume = ((event.x / width) * 100).toInt().coerceIn(0,100); saveAudioSettings() }
-                        y > .78f -> settingsOpen = false
+                        y in .76f.. .83f -> { highGraphics = !highGraphics; saveAudioSettings() }
+                        y > .83f -> settingsOpen = false
                     }
                 } else if (paused) {
                     if (event.y > height*.46f && event.y < height*.56f) paused = false
